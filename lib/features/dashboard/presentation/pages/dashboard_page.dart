@@ -406,7 +406,7 @@ class _GreetingBannerState extends State<_GreetingBanner> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${_greeting()} $_firstName 👋',
+              '${_greeting()} $_firstName',
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.bold,
