@@ -226,7 +226,6 @@ exports.addProcessLog = async (req, res) => {
 
     const inQty = parseFloat(input_qty || 0);
     const outQty = parseFloat(output_qty || 0);
-    const wasteQty = Math.max(0, inQty - outQty);
 
     // CRITICAL: Prevent inventory from becoming negative
     if (input_item_id && inQty > 0) {
@@ -254,8 +253,7 @@ exports.addProcessLog = async (req, res) => {
         process_name,
         input_item_id: input_item_id || null,
         input_qty: inQty,
-        output_qty: outQty,
-        wastage_qty: wasteQty
+        output_qty: outQty
       }])
       .select();
 
@@ -310,22 +308,12 @@ exports.updateProcessLog = async (req, res) => {
       return res.status(400).json({ error: 'Output quantity is required' });
     }
 
-    // Fetch existing log to calculate wastage
-    const { data: existing } = await getClient(req)
-      .from('production_logs')
-      .select('input_qty')
-      .eq('id', logId)
-      .single();
-
-    const inQty = existing ? parseFloat(existing.input_qty || 0) : 0;
     const outQty = parseFloat(output_qty || 0);
-    const wasteQty = Math.max(0, inQty - outQty);
 
     const { data, error } = await getClient(req)
       .from('production_logs')
       .update({
-        output_qty: outQty,
-        wastage_qty: wasteQty
+        output_qty: outQty
       })
       .eq('id', logId)
       .select();
