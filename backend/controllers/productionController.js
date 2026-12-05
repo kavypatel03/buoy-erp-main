@@ -224,7 +224,15 @@ exports.addProcessLog = async (req, res) => {
       return res.status(400).json({ error: 'Process name is required' });
     }
 
-    const inQty = parseFloat(input_qty || 0);
+    if (!input_item_id) {
+      return res.status(400).json({ error: 'Raw material used is required' });
+    }
+
+    const inQty = parseFloat(input_qty);
+    if (input_qty === undefined || input_qty === null || input_qty === '' || Number.isNaN(inQty) || inQty <= 0) {
+      return res.status(400).json({ error: 'Input quantity must be greater than 0' });
+    }
+
     const outQty = parseFloat(output_qty || 0);
 
     // CRITICAL: Prevent inventory from becoming negative

@@ -495,6 +495,8 @@ class ProductionPageState extends State<ProductionPage>
       _processNameCtrl.text = steps[nextStepIdx]['process_name'] ?? steps[nextStepIdx]['name'] ?? 'Step 1';
     }
 
+    String? modalError;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -685,11 +687,11 @@ class ProductionPageState extends State<ProductionPage>
                     context: context,
                     isDark: isDark,
                     value: _selectedItemId,
-                    label: 'Raw Material Used (Optional)',
+                    label: 'Raw Material Used',
                     icon: Icons.category_outlined,
                     items: [
                       const DropdownMenuItem<String>(
-                          value: null, child: Text('None')),
+                          value: null, child: Text('Select Raw Material')),
                       ..._inventoryItems.map((item) {
                         final rawStock = double.tryParse(item['stock_quantity']?.toString() ?? '0') ?? 0;
                         final stock = rawStock < 0 ? 0.0 : rawStock;
@@ -708,8 +710,10 @@ class ProductionPageState extends State<ProductionPage>
                         );
                       }),
                     ],
-                    onChanged: (val) =>
-                        setModal(() => _selectedItemId = val),
+                    onChanged: (val) => setModal(() {
+                      _selectedItemId = val;
+                      modalError = null;
+                    }),
                   ),
                   const SizedBox(height: 14),
 
@@ -738,30 +742,78 @@ class ProductionPageState extends State<ProductionPage>
                   ),
                   const SizedBox(height: 20),
 
+                  if (modalError != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppColors.error.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppColors.error.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.error_outline,
+                              color: AppColors.error, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              modalError!,
+                              style: const TextStyle(
+                                color: AppColors.error,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
                   _PrimaryButton(
                     label: 'Save Process Stage Log',
                     icon: Icons.save_alt_rounded,
                     onPressed: () async {
-                      if (_processNameCtrl.text.trim().isEmpty) return;
-                      final inQ = double.tryParse(_inputQtyCtrl.text) ?? 0;
-                      final outQ = double.tryParse(_outputQtyCtrl.text) ?? 0;
+                      if (_processNameCtrl.text.trim().isEmpty) {
+                        setModal(() => modalError = 'Please enter a process name.');
+                        return;
+                      }
+                      if (_selectedItemId == null || _selectedItemId!.isEmpty) {
+                        setModal(() => modalError = 'Please select a raw material used.');
+                        return;
+                      }
+                      final parsedInQ = double.tryParse(_inputQtyCtrl.text.trim());
+                      if (_inputQtyCtrl.text.trim().isEmpty ||
+                          parsedInQ == null ||
+                          parsedInQ <= 0) {
+                        setModal(() => modalError =
+                            'Please enter a valid input quantity greater than 0.');
+                        return;
+                      }
+
+                      final inQ = parsedInQ;
+                      final outQ = double.tryParse(_outputQtyCtrl.text.trim()) ?? 0;
 
                       // Prevent negative inventory
-                      if (_selectedItemId != null && inQ > 0) {
-                        final matchedItem = _inventoryItems.firstWhere(
-                          (it) => it['id']?.toString() == _selectedItemId,
-                          orElse: () => null,
-                        );
-                        if (matchedItem != null) {
-                          final rawStock = double.tryParse(matchedItem['stock_quantity']?.toString() ?? '0') ?? 0;
-                          final availableStock = rawStock < 0 ? 0.0 : rawStock;
-                          if (inQ > availableStock) {
-                            _showError('Insufficient stock for "${matchedItem['title'] ?? 'item'}". Available: $availableStock, requested: $inQ. Inventory cannot be negative.');
-                            return;
-                          }
+                      final matchedItem = _inventoryItems.firstWhere(
+                        (it) => it['id']?.toString() == _selectedItemId,
+                        orElse: () => null,
+                      );
+                      if (matchedItem != null) {
+                        final rawStock = double.tryParse(matchedItem['stock_quantity']?.toString() ?? '0') ?? 0;
+                        final availableStock = rawStock < 0 ? 0.0 : rawStock;
+                        if (inQ > availableStock) {
+                          setModal(() => modalError =
+                              'Insufficient stock for "${matchedItem['title'] ?? 'item'}". Available: $availableStock, requested: $inQ. Inventory cannot be negative.');
+                          return;
                         }
                       }
 
+                      setModal(() => modalError = null);
                       Navigator.pop(ctx);
                       setState(() => _isLoading = true);
                       final logData = {
