@@ -331,6 +331,7 @@ class _DashboardPageState extends State<DashboardPage> with AutomaticKeepAliveCl
                       icon: Icons.playlist_add_check_rounded,
                       iconColor: const Color(0xFF5B3DF5),
                       iconBg: const Color(0x1F5B3DF5),
+                      onTap: widget.onNavigateToProduction,
                     ),
                   ],
                 ),
@@ -644,6 +645,7 @@ class _GridCardWide extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
   final Color iconBg;
+  final VoidCallback? onTap;
 
   const _GridCardWide({
     required this.title,
@@ -652,41 +654,87 @@ class _GridCardWide extends StatelessWidget {
     required this.icon,
     required this.iconColor,
     required this.iconBg,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return GlassContainer(
+      onTap: onTap,
       useGradientBorder: true,
       borderRadius: 22,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       child: Row(
         children: [
           Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(14)),
-            child: Icon(icon, color: iconColor, size: 24),
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: iconColor, size: 22),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
-                const SizedBox(height: 4),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 400),
-                  child: Text(
-                    value,
-                    key: ValueKey(value),
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
-                Text(unit, style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+                const SizedBox(height: 3),
+                Text(
+                  unit,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF64748B),
+                  ),
+                ),
               ],
             ),
           ),
+          const SizedBox(width: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 400),
+              child: Text(
+                value,
+                key: ValueKey(value),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: iconColor,
+                ),
+              ),
+            ),
+          ),
+          if (onTap != null) ...[
+            const SizedBox(width: 8),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: isDark
+                  ? const Color(0xFF64748B)
+                  : const Color(0xFF94A3B8),
+            ),
+          ],
         ],
       ),
     );

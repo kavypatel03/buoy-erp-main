@@ -144,6 +144,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
           final isDesktopWeb = constraints.maxWidth >= 840;
 
           return Scaffold(
+            resizeToAvoidBottomInset: false,
             backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             body: SafeArea(
               child: isDesktopWeb
