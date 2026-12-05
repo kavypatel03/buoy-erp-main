@@ -234,23 +234,29 @@ exports.addProcessLog = async (req, res) => {
     }
 
     const outQty = parseFloat(output_qty || 0);
+    if (Number.isNaN(outQty) || outQty < 0) {
+      return res.status(400).json({ error: 'Output quantity cannot be negative' });
+    }
+    if (outQty > inQty) {
+      return res.status(400).json({ error: `Output quantity (${outQty}) cannot exceed input quantity (${inQty})` });
+    }
 
-    // CRITICAL: Prevent inventory from becoming negative
-    if (input_item_id && inQty > 0) {
-      const { data: itemData } = await getClient(req)
-        .from('items')
-        .select('title, stock_quantity, min_quantity')
-        .eq('id', input_item_id)
-        .single();
+    // CRITICAL: Verify item exists and prevent inventory from becoming negative
+    const { data: itemData, error: itemError } = await getClient(req)
+      .from('items')
+      .select('title, stock_quantity, min_quantity')
+      .eq('id', input_item_id)
+      .single();
 
-      if (itemData) {
-        const currentStock = parseFloat(itemData.stock_quantity || 0);
-        if (currentStock < inQty) {
-          return res.status(400).json({
-            error: `Insufficient stock for "${itemData.title}". Available: ${currentStock}, Requested: ${inQty}. Inventory cannot be negative.`
-          });
-        }
-      }
+    if (itemError || !itemData) {
+      return res.status(404).json({ error: 'Selected raw material item not found' });
+    }
+
+    const currentStock = parseFloat(itemData.stock_quantity || 0);
+    if (currentStock < inQty) {
+      return res.status(400).json({
+        error: `Insufficient stock for "${itemData.title}". Available: ${currentStock}, Requested: ${inQty}. Inventory cannot be negative.`
+      });
     }
 
     const { data: logData, error: logError } = await getClient(req)
@@ -259,7 +265,7 @@ exports.addProcessLog = async (req, res) => {
         owner_id: userId,
         order_id,
         process_name,
-        input_item_id: input_item_id || null,
+        input_item_id,
         input_qty: inQty,
         output_qty: outQty
       }])
@@ -267,36 +273,53 @@ exports.addProcessLog = async (req, res) => {
 
     if (logError) throw logError;
 
-    // Trigger low stock notification if raw material is low
-    if (input_item_id) {
-      try {
-        const { data: itemData } = await getClient(req)
+    // Ensure inventory stock is reduced (handles both DB-trigger and triggerless setups without double-deduction)
+    let updatedStock = Math.max(0, currentStock - inQty);
+    try {
+      const { data: afterItem } = await getClient(req)
+        .from('items')
+        .select('title, stock_quantity, min_quantity')
+        .eq('id', input_item_id)
+        .single();
+
+      const stockAfterInsert = afterItem ? parseFloat(afterItem.stock_quantity || 0) : currentStock;
+
+      if (stockAfterInsert >= currentStock) {
+        const newStockStr = updatedStock.toString();
+        const { error: stockUpdateError } = await getClient(req)
           .from('items')
-          .select('title, stock_quantity, min_quantity')
-          .eq('id', input_item_id)
-          .single();
+          .update({ stock_quantity: newStockStr, metric: newStockStr })
+          .eq('id', input_item_id);
 
-        if (itemData && parseFloat(itemData.stock_quantity || 0) <= parseFloat(itemData.min_quantity || 0)) {
-          const alertTitle = '⚠️ Low Stock Alert';
-          const alertBody = `Stock for ${itemData.title} has fallen to ${itemData.stock_quantity} (Minimum: ${itemData.min_quantity}). Please restock!`;
-
-          await getClient(req).from('notifications').insert([{
-            user_id: userId,
-            title: alertTitle,
-            message: alertBody,
-            is_read: false
-          }]);
-
-          // Push to device immediately
-          pushNotificationService.sendPushNotification({
-            userIds: userId,
-            title: alertTitle,
-            body: alertBody
-          }).catch(err => console.warn('Push alert error:', err.message));
+        if (stockUpdateError) {
+          console.error('Failed to deduct inventory stock:', stockUpdateError.message);
         }
-      } catch (e) {
-        console.warn('Low stock check ignored:', e.message);
+      } else {
+        updatedStock = stockAfterInsert;
       }
+
+      const minQty = parseFloat((afterItem || itemData).min_quantity || 0);
+      if (updatedStock <= minQty) {
+        const itemTitle = (afterItem || itemData).title;
+        const alertTitle = '⚠️ Low Stock Alert';
+        const alertBody = `Stock for ${itemTitle} has fallen to ${updatedStock} (Minimum: ${minQty}). Please restock!`;
+
+        await getClient(req).from('notifications').insert([{
+          user_id: userId,
+          title: alertTitle,
+          message: alertBody,
+          is_read: false
+        }]);
+
+        // Push to device immediately
+        pushNotificationService.sendPushNotification({
+          userIds: userId,
+          title: alertTitle,
+          body: alertBody
+        }).catch(err => console.warn('Push alert error:', err.message));
+      }
+    } catch (e) {
+      console.warn('Inventory deduction / low stock check ignored:', e.message);
     }
 
     res.status(201).json(logData[0]);
@@ -316,7 +339,23 @@ exports.updateProcessLog = async (req, res) => {
       return res.status(400).json({ error: 'Output quantity is required' });
     }
 
-    const outQty = parseFloat(output_qty || 0);
+    const outQty = parseFloat(output_qty);
+    if (Number.isNaN(outQty) || outQty < 0) {
+      return res.status(400).json({ error: 'Output quantity cannot be negative' });
+    }
+
+    const { data: existingLog } = await getClient(req)
+      .from('production_logs')
+      .select('input_qty')
+      .eq('id', logId)
+      .single();
+
+    if (existingLog) {
+      const inQty = parseFloat(existingLog.input_qty || 0);
+      if (outQty > inQty) {
+        return res.status(400).json({ error: `Output quantity (${outQty}) cannot exceed input quantity (${inQty})` });
+      }
+    }
 
     const { data, error } = await getClient(req)
       .from('production_logs')

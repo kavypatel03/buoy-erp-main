@@ -95,8 +95,8 @@ class ProductionPageState extends State<ProductionPage>
     super.dispose();
   }
 
-  Future<void> _fetchInventory() async {
-    final res = await InventoryService.getItems();
+  Future<void> _fetchInventory({bool forceRefresh = false}) async {
+    final res = await InventoryService.getItems(forceRefresh: forceRefresh);
     if (res['success'] && mounted) {
       setState(() => _inventoryItems = res['data']);
     }
@@ -457,6 +457,10 @@ class ProductionPageState extends State<ProductionPage>
       if (!mounted) return;
     }
 
+    // Always refresh inventory before opening modal so out-of-stock items are excluded
+    await _fetchInventory(forceRefresh: true);
+    if (!mounted) return;
+
     // Determine matching product recipe and pre-select the NEXT planned stage
     final orderTitle = _selectedOrder?['product_name']?.toString() ?? '';
     dynamic matchedProd;
@@ -682,39 +686,49 @@ class ProductionPageState extends State<ProductionPage>
                   ),
                   const SizedBox(height: 14),
 
-                  // Material dropdown
-                  _buildDarkDropdown(
-                    context: context,
-                    isDark: isDark,
-                    value: _selectedItemId,
-                    label: 'Raw Material Used',
-                    icon: Icons.category_outlined,
-                    items: [
-                      const DropdownMenuItem<String>(
-                          value: null, child: Text('Select Raw Material')),
-                      ..._inventoryItems.map((item) {
-                        final rawStock = double.tryParse(item['stock_quantity']?.toString() ?? '0') ?? 0;
-                        final stock = rawStock < 0 ? 0.0 : rawStock;
-                        final stockDisplay = stock.truncateToDouble() == stock ? stock.toInt().toString() : stock.toString();
-                        final title = item['title'] ?? item['name'] ?? 'Unknown';
-                        final isOutOfStock = stock <= 0;
-                        return DropdownMenuItem<String>(
-                          value: item['id'] as String,
-                          child: Text(
-                            '$title · ${isOutOfStock ? 'Out of Stock (0)' : '$stockDisplay ${item['unit'] ?? ''}'}',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: isOutOfStock ? AppColors.error : null,
+                  // Material dropdown (only show in-stock items)
+                  Builder(builder: (context) {
+                    final availableMaterials = _inventoryItems.where((item) {
+                      final rawStock = double.tryParse(item['stock_quantity']?.toString() ?? '0') ?? 0;
+                      return rawStock > 0;
+                    }).toList();
+
+                    final validSelectedId = availableMaterials.any(
+                            (it) => it['id']?.toString() == _selectedItemId)
+                        ? _selectedItemId
+                        : null;
+
+                    return _buildDarkDropdown(
+                      context: context,
+                      isDark: isDark,
+                      value: validSelectedId,
+                      label: 'Raw Material Used',
+                      icon: Icons.category_outlined,
+                      items: [
+                        DropdownMenuItem<String>(
+                            value: null,
+                            child: Text(availableMaterials.isEmpty
+                                ? 'No in-stock raw materials available'
+                                : 'Select Raw Material')),
+                        ...availableMaterials.map((item) {
+                          final stock = double.tryParse(item['stock_quantity']?.toString() ?? '0') ?? 0;
+                          final stockDisplay = stock.truncateToDouble() == stock ? stock.toInt().toString() : stock.toString();
+                          final title = item['title'] ?? item['name'] ?? 'Unknown';
+                          return DropdownMenuItem<String>(
+                            value: item['id'] as String,
+                            child: Text(
+                              '$title · $stockDisplay ${item['unit'] ?? ''}',
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                        );
+                          );
+                        }),
+                      ],
+                      onChanged: (val) => setModal(() {
+                        _selectedItemId = val;
+                        modalError = null;
                       }),
-                    ],
-                    onChanged: (val) => setModal(() {
-                      _selectedItemId = val;
-                      modalError = null;
-                    }),
-                  ),
+                    );
+                  }),
                   const SizedBox(height: 14),
 
                   Row(
@@ -796,21 +810,42 @@ class ProductionPageState extends State<ProductionPage>
                       }
 
                       final inQ = parsedInQ;
-                      final outQ = double.tryParse(_outputQtyCtrl.text.trim()) ?? 0;
+                      final parsedOutQ = _outputQtyCtrl.text.trim().isEmpty
+                          ? 0.0
+                          : double.tryParse(_outputQtyCtrl.text.trim());
+                      if (parsedOutQ == null || parsedOutQ < 0) {
+                        setModal(() => modalError =
+                            'Output quantity cannot be negative.');
+                        return;
+                      }
+                      if (parsedOutQ > inQ) {
+                        setModal(() => modalError =
+                            'Output quantity ($parsedOutQ) cannot exceed input quantity ($inQ).');
+                        return;
+                      }
+                      final outQ = parsedOutQ;
 
                       // Prevent negative inventory
                       final matchedItem = _inventoryItems.firstWhere(
                         (it) => it['id']?.toString() == _selectedItemId,
                         orElse: () => null,
                       );
-                      if (matchedItem != null) {
-                        final rawStock = double.tryParse(matchedItem['stock_quantity']?.toString() ?? '0') ?? 0;
-                        final availableStock = rawStock < 0 ? 0.0 : rawStock;
-                        if (inQ > availableStock) {
-                          setModal(() => modalError =
-                              'Insufficient stock for "${matchedItem['title'] ?? 'item'}". Available: $availableStock, requested: $inQ. Inventory cannot be negative.');
-                          return;
-                        }
+                      if (matchedItem == null) {
+                        setModal(() => modalError =
+                            'Selected raw material is no longer available.');
+                        return;
+                      }
+                      final rawStock = double.tryParse(matchedItem['stock_quantity']?.toString() ?? '0') ?? 0;
+                      final availableStock = rawStock < 0 ? 0.0 : rawStock;
+                      if (availableStock <= 0) {
+                        setModal(() => modalError =
+                            '"${matchedItem['title'] ?? 'Item'}" is out of stock.');
+                        return;
+                      }
+                      if (inQ > availableStock) {
+                        setModal(() => modalError =
+                            'Insufficient stock for "${matchedItem['title'] ?? 'item'}". Available: $availableStock, requested: $inQ. Inventory cannot be negative.');
+                        return;
                       }
 
                       setModal(() => modalError = null);
@@ -825,6 +860,7 @@ class ProductionPageState extends State<ProductionPage>
                       final res = await ProductionService.addProcessLog(
                           _selectedOrder['id'], logData);
                       if (res['success'] && mounted) {
+                        InventoryService.invalidateCache();
                         setState(() {
                           final newLog = res['data'];
                           (_selectedOrder['production_logs'] as List?) ??
@@ -833,7 +869,7 @@ class ProductionPageState extends State<ProductionPage>
                               .insert(0, newLog);
                           _isLoading = false;
                         });
-                        _fetchInventory();
+                        _fetchInventory(forceRefresh: true);
                       } else {
                         setState(() => _isLoading = false);
                         if (mounted) _showError(res['error'] ?? 'Failed');

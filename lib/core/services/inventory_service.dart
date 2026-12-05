@@ -10,6 +10,10 @@ class InventoryService {
   static List<dynamic>? _cachedItems;
   static List<dynamic>? get cachedItems => _cachedItems;
 
+  static void invalidateCache() {
+    _cachedItems = null;
+  }
+
   static Future<Map<String, dynamic>> getItems({bool forceRefresh = false}) async {
     // If cached, return immediately for instant render, and refresh quietly in background
     if (!forceRefresh && _cachedItems != null && _cachedItems!.isNotEmpty) {
