@@ -51,8 +51,8 @@ jobs:
 
       - name: Build Release APK
         env:
-          GRADLE_OPTS: "-Dorg.gradle.jvmargs='-Xmx3584m -XX:MaxMetaspaceSize=1024m'"
-        run: flutter build apk --release --no-tree-shake-icons --android-skip-build-dependency-validation -v
+          GRADLE_OPTS: "-Xmx2048m -Dorg.gradle.daemon=false"
+        run: flutter build apk --release --no-tree-shake-icons --android-skip-build-dependency-validation
 
       - name: Upload Failure Logs
         if: failure()

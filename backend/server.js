@@ -64,8 +64,8 @@ app.get('/health', (req, res) => {
 app.get('/api/app/version', async (req, res) => {
   try {
     let versionInfo = {
-      latestVersion: '1.0.3',
-      buildNumber: 4,
+      latestVersion: '1.0.4',
+      buildNumber: 5,
       downloadUrl: 'https://github.com/kavypatel03/buoy-erp-main/releases/latest/download/buoy-erp.apk',
       releaseNotes: 'Continuous production release with latest factory performance and features.',
       releaseDate: new Date().toISOString(),
@@ -77,31 +77,37 @@ app.get('/api/app/version', async (req, res) => {
       if (fs.existsSync(vPath)) {
         const fileContent = JSON.parse(fs.readFileSync(vPath, 'utf8'));
         versionInfo = { ...versionInfo, ...fileContent };
+      } else {
+        const bundled = require('./config/version.json');
+        versionInfo = { ...versionInfo, ...bundled };
       }
     } catch (_) {}
 
-    // Allow Admin Console to override if customized in database
+    // Allow Admin Console to override ONLY if DB build number is strictly newer than version.json
     const { data } = await supabaseAdmin
       .from('app_settings')
       .select('*')
       .in('key', ['apk_download_url', 'apk_version', 'apk_build_number', 'apk_release_notes']);
 
     if (data && data.length > 0) {
-      const u = data.find(r => r.key === 'apk_download_url');
-      const v = data.find(r => r.key === 'apk_version');
       const b = data.find(r => r.key === 'apk_build_number');
-      const n = data.find(r => r.key === 'apk_release_notes');
-      if (u?.value) versionInfo.downloadUrl = u.value;
-      if (v?.value) versionInfo.latestVersion = v.value;
-      if (b?.value && parseInt(b.value, 10)) versionInfo.buildNumber = parseInt(b.value, 10);
-      if (n?.value) versionInfo.releaseNotes = n.value;
+      const dbBuild = b?.value ? parseInt(b.value, 10) : 0;
+      if (dbBuild > versionInfo.buildNumber) {
+        const u = data.find(r => r.key === 'apk_download_url');
+        const v = data.find(r => r.key === 'apk_version');
+        const n = data.find(r => r.key === 'apk_release_notes');
+        versionInfo.buildNumber = dbBuild;
+        if (u?.value) versionInfo.downloadUrl = u.value;
+        if (v?.value) versionInfo.latestVersion = v.value;
+        if (n?.value) versionInfo.releaseNotes = n.value;
+      }
     }
 
     res.status(200).json(versionInfo);
   } catch (err) {
     res.status(200).json({
-      latestVersion: '1.0.3',
-      buildNumber: 4,
+      latestVersion: '1.0.4',
+      buildNumber: 5,
       downloadUrl: 'https://github.com/kavypatel03/buoy-erp-main/releases/latest/download/buoy-erp.apk',
       releaseNotes: 'Production release',
       forceUpdate: false
@@ -111,21 +117,29 @@ app.get('/api/app/version', async (req, res) => {
 
 // Dynamic APK Download Handler: always routes user to the latest updated release APK
 app.get(['/download/buoy-erp.apk', '/api/app/download'], async (req, res) => {
+  const defaultReleaseUrl = 'https://github.com/kavypatel03/buoy-erp-main/releases/latest/download/buoy-erp.apk';
   try {
+    let fileBuild = 0;
+    try {
+      const bundled = require('./config/version.json');
+      fileBuild = bundled.buildNumber || 0;
+    } catch (_) {}
+
     const { data } = await supabaseAdmin
       .from('app_settings')
-      .select('value')
-      .eq('key', 'apk_download_url')
-      .maybeSingle();
+      .select('key, value')
+      .in('key', ['apk_download_url', 'apk_build_number']);
 
-    if (data && data.value && data.value.startsWith('http')) {
-      return res.redirect(302, data.value);
+    const dbBuild = parseInt(data?.find(r => r.key === 'apk_build_number')?.value || '0', 10);
+    const dbUrl = data?.find(r => r.key === 'apk_download_url')?.value;
+
+    if (dbBuild > fileBuild && dbUrl && dbUrl.startsWith('http')) {
+      return res.redirect(302, dbUrl);
     }
 
-    // Default: redirect directly to the latest GitHub Release APK binary
-    return res.redirect(302, 'https://github.com/kavypatel03/buoy-erp-main/releases/latest/download/buoy-erp.apk');
+    return res.redirect(302, defaultReleaseUrl);
   } catch (err) {
-    return res.redirect(302, 'https://github.com/kavypatel03/buoy-erp-main/releases/latest/download/buoy-erp.apk');
+    return res.redirect(302, defaultReleaseUrl);
   }
 });
 

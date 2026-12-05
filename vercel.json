@@ -3,7 +3,7 @@
   "outputDirectory": "build/web",
   "functions": {
     "api/index.js": {
-      "includeFiles": "backend/views/**"
+      "includeFiles": "backend/{views,config}/**"
     }
   },
   "rewrites": [
