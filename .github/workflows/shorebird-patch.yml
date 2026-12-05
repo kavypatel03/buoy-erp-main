@@ -1,0 +1,37 @@
+name: Shorebird Silent OTA Patch (Android)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'lib/**'
+  workflow_dispatch:
+
+jobs:
+  shorebird-patch:
+    name: Publish Shorebird OTA Patch
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code Repository
+        uses: actions/checkout@v4
+
+      - name: Check Shorebird Configuration
+        id: check_shorebird
+        run: |
+          if [ -f "shorebird.yaml" ] && [ -n "${{ secrets.SHOREBIRD_TOKEN }}" ]; then
+            echo "enabled=true" >> $GITHUB_OUTPUT
+          else
+            echo "enabled=false" >> $GITHUB_OUTPUT
+            echo "Skipping Shorebird patch: shorebird.yaml or SHOREBIRD_TOKEN secret not configured."
+          fi
+
+      - name: Setup Shorebird CLI
+        if: steps.check_shorebird.outputs.enabled == 'true'
+        uses: shorebirdtech/setup-shorebird@v1
+
+      - name: Publish Android OTA Patch
+        if: steps.check_shorebird.outputs.enabled == 'true'
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: shorebird patch android --no-confirm
