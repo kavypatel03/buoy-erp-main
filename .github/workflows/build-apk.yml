@@ -96,3 +96,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Commit Bumped Version & Metadata to main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add pubspec.yaml lib/app/constants/app_constants.dart backend/config/version.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): bump version & build number [skip ci]"
+            git push origin HEAD:main
+          fi
+

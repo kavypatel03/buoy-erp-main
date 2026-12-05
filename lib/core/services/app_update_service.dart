@@ -150,7 +150,7 @@ class AppUpdateService {
         final serverBuild = versionData['buildNumber'] as int? ?? 1;
         final serverVersion = versionData['latestVersion']?.toString() ?? '1.0.0';
         final downloadUrl = versionData['downloadUrl']?.toString() ??
-            'https://github.com/kavypatel03/buoy-erp-main/raw/main/web/download/buoy-erp.apk';
+            'https://github.com/kavypatel03/buoy-erp-main/releases/latest/download/buoy-erp.apk';
         final releaseNotes = versionData['releaseNotes']?.toString() ??
             'Factory performance updates and latest bug fixes.';
         final forceUpdate = versionData['forceUpdate'] == true;

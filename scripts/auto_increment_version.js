@@ -54,7 +54,7 @@ const versionJsonPath = path.join(__dirname, '../backend/config/version.json');
 const versionJsonData = {
   latestVersion: newVersionStr,
   buildNumber: build,
-  downloadUrl: 'https://github.com/kavypatel03/buoy-erp-main/raw/main/web/download/buoy-erp.apk',
+  downloadUrl: 'https://github.com/kavypatel03/buoy-erp-main/releases/latest/download/buoy-erp.apk',
   releaseNotes: 'Continuous production release with latest factory performance and features.',
   releaseDate: now.toISOString(),
   forceUpdate: false
