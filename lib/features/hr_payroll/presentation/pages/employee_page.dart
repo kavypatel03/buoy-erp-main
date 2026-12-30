@@ -78,9 +78,17 @@ class EmployeePage extends StatefulWidget {
 
 class EmployeePageState extends State<EmployeePage> with AutomaticKeepAliveClientMixin {
   int _currentSubIndex = 0; // 0: List, 1: Add New, 2: Details, 3: Edit
-  String _selectedFilter = 'All Employee';
+  String _selectedFilter = 'All Staff';
   String _selectedSort = 'Default';
+  String _searchQuery = '';
+  final TextEditingController _searchCtrl = TextEditingController();
   EmployeeModel? _selectedEmployee;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -173,10 +181,16 @@ class EmployeePageState extends State<EmployeePage> with AutomaticKeepAliveClien
   // ─── Screen: Employees List ────────────────────────────────────────────────
   Widget _buildEmployeeListScreen() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final query = _searchQuery.trim().toLowerCase();
     final filteredList = _employees.where((emp) {
-      if (_selectedFilter == 'Available') return emp.isIn;
-      if (_selectedFilter == 'Unavailable') return !emp.isIn;
-      return true;
+      bool matchesFilter = true;
+      if (_selectedFilter == 'On Duty') matchesFilter = emp.isIn;
+      if (_selectedFilter == 'Off Duty') matchesFilter = !emp.isIn;
+      if (!matchesFilter) return false;
+      if (query.isEmpty) return true;
+      return emp.name.toLowerCase().contains(query) ||
+          emp.role.toLowerCase().contains(query) ||
+          emp.phone.toLowerCase().contains(query);
     }).toList();
 
     if (_selectedSort == 'Name') {
@@ -214,17 +228,60 @@ class EmployeePageState extends State<EmployeePage> with AutomaticKeepAliveClien
 
             const SizedBox(height: 8),
 
-            // 1. Filter chips & Sorting (Matches Inventory UI pattern exact under header)
+            // Live Search Bar
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20.0),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkCard : Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isDark ? AppColors.darkCardBorder : const Color(0xFFE2E8F0),
+                  ),
+                ),
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Search staff by name, role, or phone...',
+                    hintStyle: TextStyle(
+                      fontSize: 13,
+                      color: isDark ? AppColors.darkTextSecondary : const Color(0xFF94A3B8),
+                    ),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20, color: AppColors.primary),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            // 1. Filter chips & Sorting
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20.0),
               child: Row(
                 children: [
-                  _buildFilterChip('All Employee'),
+                  _buildFilterChip('All Staff'),
                   const SizedBox(width: 8),
-                  _buildFilterChip('Available'),
+                  _buildFilterChip('On Duty'),
                   const SizedBox(width: 8),
-                  _buildFilterChip('Unavailable'),
+                  _buildFilterChip('Off Duty'),
                   const SizedBox(width: 8),
                   _buildSortChip(),
                 ],
@@ -284,6 +341,39 @@ class EmployeePageState extends State<EmployeePage> with AutomaticKeepAliveClien
                                   'Add your staff to track attendance and payroll.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                                ),
+                                const SizedBox(height: 16),
+                                ElevatedButton.icon(
+                                  onPressed: _searchQuery.isNotEmpty || _selectedFilter != 'All Staff'
+                                      ? () {
+                                          _searchCtrl.clear();
+                                          setState(() {
+                                            _searchQuery = '';
+                                            _selectedFilter = 'All Staff';
+                                          });
+                                        }
+                                      : goToAddNewEmployee,
+                                  icon: Icon(
+                                    _searchQuery.isNotEmpty || _selectedFilter != 'All Staff'
+                                        ? Icons.filter_alt_off_rounded
+                                        : Icons.person_add_rounded,
+                                    color: Colors.white,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    _searchQuery.isNotEmpty || _selectedFilter != 'All Staff'
+                                        ? 'Clear Filters'
+                                        : 'Add Employee',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
                                 ),
                               ],
                             ),

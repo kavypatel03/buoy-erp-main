@@ -54,7 +54,15 @@ class LowStocksPage extends StatefulWidget {
 class LowStocksPageState extends State<LowStocksPage> with AutomaticKeepAliveClientMixin {
   int _currentSubIndex = 0; // 0: List, 1: Details, 2: Add New Item
   String _selectedCategory = 'All Items';
+  String _searchQuery = '';
+  final TextEditingController _searchCtrl = TextEditingController();
   InventoryItemModel? _selectedItem;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -179,11 +187,30 @@ class LowStocksPageState extends State<LowStocksPage> with AutomaticKeepAliveCli
   // SCREEN 2.1: INVENTORY ITEMS LIST
   // ---------------------------------------------------------------------------
   Widget _buildInventoryListScreen() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final query = _searchQuery.trim().toLowerCase();
     final filteredList = _inventoryItems.where((item) {
-      if (_selectedCategory == 'Papers') return item.category == 'Papers';
-      if (_selectedCategory == 'Leads') return item.category == 'Graphite Lead';
-      if (_selectedCategory == 'Colors') return item.category == 'Colors';
-      return true;
+      final stock = double.tryParse(item.stockQuantity) ?? 0;
+      final min = double.tryParse(item.minQuantity) ?? 0;
+
+      bool matchesFilter = true;
+      if (_selectedCategory == 'Papers') {
+        matchesFilter = item.category == 'Papers';
+      } else if (_selectedCategory == 'Leads') {
+        matchesFilter = item.category == 'Graphite Lead';
+      } else if (_selectedCategory == 'Colors') {
+        matchesFilter = item.category == 'Colors';
+      } else if (_selectedCategory == 'Low Stock') {
+        matchesFilter = stock > 0 && stock <= min;
+      } else if (_selectedCategory == 'Out of Stock') {
+        matchesFilter = stock <= 0;
+      }
+
+      if (!matchesFilter) return false;
+      if (query.isEmpty) return true;
+      return item.title.toLowerCase().contains(query) ||
+          item.category.toLowerCase().contains(query) ||
+          item.subtitle.toLowerCase().contains(query);
     }).toList();
 
     return Scaffold(
@@ -214,6 +241,49 @@ class LowStocksPageState extends State<LowStocksPage> with AutomaticKeepAliveCli
 
               const SizedBox(height: 8),
 
+              // Live Search Bar
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.darkCard : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark ? AppColors.darkCardBorder : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: TextField(
+                    controller: _searchCtrl,
+                    onChanged: (v) => setState(() => _searchQuery = v),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Search items by name or category...',
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        color: isDark ? AppColors.darkTextSecondary : const Color(0xFF94A3B8),
+                      ),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Color(0xFF5B3DF5)),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
               // Category Filter Chips
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -221,6 +291,10 @@ class LowStocksPageState extends State<LowStocksPage> with AutomaticKeepAliveCli
                 child: Row(
                   children: [
                     _buildCategoryChip('All Items'),
+                    const SizedBox(width: 8),
+                    _buildCategoryChip('Low Stock'),
+                    const SizedBox(width: 8),
+                    _buildCategoryChip('Out of Stock'),
                     const SizedBox(width: 8),
                     _buildCategoryChip('Papers'),
                     const SizedBox(width: 8),
@@ -280,6 +354,39 @@ class LowStocksPageState extends State<LowStocksPage> with AutomaticKeepAliveCli
                       const Text('Add items to your inventory to get started.',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        onPressed: _searchQuery.isNotEmpty || _selectedCategory != 'All Items'
+                            ? () {
+                                _searchCtrl.clear();
+                                setState(() {
+                                  _searchQuery = '';
+                                  _selectedCategory = 'All Items';
+                                });
+                              }
+                            : goToAddNewItem,
+                        icon: Icon(
+                          _searchQuery.isNotEmpty || _selectedCategory != 'All Items'
+                              ? Icons.filter_alt_off_rounded
+                              : Icons.add_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _searchQuery.isNotEmpty || _selectedCategory != 'All Items'
+                              ? 'Clear Filters'
+                              : 'Add New Item',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
                     ],
                   ),
                 )

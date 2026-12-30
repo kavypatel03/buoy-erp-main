@@ -231,16 +231,50 @@ class _NotificationPageState extends State<NotificationPage> {
       }
     }
 
+    IconData catIcon = Icons.notifications_rounded;
+    Color catColor = AppColors.primary;
+    final lowerTitle = title.toLowerCase();
+    final lowerMsg = message.toLowerCase();
+    if (lowerTitle.contains('stock') || lowerMsg.contains('stock') || lowerTitle.contains('restock')) {
+      catIcon = Icons.warning_amber_rounded;
+      catColor = AppColors.error;
+    } else if (lowerTitle.contains('production') || lowerTitle.contains('order') || lowerTitle.contains('stage') || lowerTitle.contains('wastage')) {
+      catIcon = Icons.precision_manufacturing_rounded;
+      catColor = AppColors.warning;
+    } else if (lowerTitle.contains('employee') || lowerTitle.contains('attendance') || lowerTitle.contains('salary') || lowerTitle.contains('payroll')) {
+      catIcon = Icons.people_rounded;
+      catColor = AppColors.success;
+    }
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 8,
-          height: 8,
-          margin: const EdgeInsets.only(top: 6, right: 12),
+          width: 40,
+          height: 40,
+          margin: const EdgeInsets.only(right: 12),
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: isRead ? Colors.transparent : AppColors.primary,
+            color: catColor.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(catIcon, color: catColor, size: 20),
+              if (!isRead)
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
         Expanded(

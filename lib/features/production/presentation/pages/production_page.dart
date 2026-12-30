@@ -46,6 +46,9 @@ class ProductionPageState extends State<ProductionPage>
   List<dynamic> _productTypes = [];
   dynamic _selectedProductType;
   String _selectedHorizon = 'by_production';
+  String _orderStatusFilter = 'All';
+  String _orderSearchQuery = '';
+  final _orderSearchCtrl = TextEditingController();
 
   @override
   bool get wantKeepAlive => true;
@@ -92,6 +95,7 @@ class ProductionPageState extends State<ProductionPage>
     _processNameCtrl.dispose();
     _inputQtyCtrl.dispose();
     _outputQtyCtrl.dispose();
+    _orderSearchCtrl.dispose();
     super.dispose();
   }
 
@@ -1011,6 +1015,17 @@ class ProductionPageState extends State<ProductionPage>
         (o['status'] ?? '').toString().toLowerCase() != 'completed').toList();
     final done = _orders.where((o) =>
         (o['status'] ?? '').toString().toLowerCase() == 'completed').toList();
+    final query = _orderSearchQuery.trim().toLowerCase();
+    final filteredOrders = _orders.where((o) {
+      final isCompleted =
+          (o['status'] ?? '').toString().toLowerCase() == 'completed';
+      if (_orderStatusFilter == 'Active' && isCompleted) return false;
+      if (_orderStatusFilter == 'Completed' && !isCompleted) return false;
+      if (query.isEmpty) return true;
+      final name = (o['product_name'] ?? '').toString().toLowerCase();
+      final batch = (o['batch_code'] ?? '').toString().toLowerCase();
+      return name.contains(query) || batch.contains(query);
+    }).toList();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -1037,6 +1052,80 @@ class ProductionPageState extends State<ProductionPage>
                 ),
               ]),
             ),
+
+            // Search Bar & Status Filter Chips
+            if (!_isLoading && _orders.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.darkCard : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark ? AppColors.darkCardBorder : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: TextField(
+                    controller: _orderSearchCtrl,
+                    onChanged: (v) => setState(() => _orderSearchQuery = v),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Search batch or product name...',
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        color: isDark ? AppColors.darkTextSecondary : const Color(0xFF94A3B8),
+                      ),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20, color: AppColors.primary),
+                      suffixIcon: _orderSearchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                _orderSearchCtrl.clear();
+                                setState(() => _orderSearchQuery = '');
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Row(
+                  children: ['All', 'Active', 'Completed'].map((label) {
+                    final selected = _orderStatusFilter == label;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(label),
+                        selected: selected,
+                        onSelected: (_) => setState(() => _orderStatusFilter = label),
+                        selectedColor: AppColors.primary,
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: selected
+                              ? Colors.white
+                              : (isDark ? AppColors.darkTextSecondary : const Color(0xFF475569)),
+                        ),
+                        backgroundColor: isDark ? AppColors.darkCard : Colors.white,
+                        side: BorderSide(
+                          color: selected
+                              ? AppColors.primary
+                              : (isDark ? AppColors.darkCardBorder : const Color(0xFFE2E8F0)),
+                        ),
+                        showCheckmark: false,
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
 
             // Summary strip
             if (!_isLoading && _orders.isNotEmpty)
@@ -1075,26 +1164,40 @@ class ProductionPageState extends State<ProductionPage>
                           onAction: _showAddOrderModal,
                           actionLabel: 'Start Order',
                         )
-                      : RefreshIndicator(
-                          color: AppColors.primary,
-                          onRefresh: _fetchOrders,
-                          child: ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
-                            physics: const BouncingScrollPhysics(
-                                parent: AlwaysScrollableScrollPhysics()),
-                            itemCount: _orders.length,
-                            itemBuilder: (_, i) => RepaintBoundary(
-                              child: _OrderCard(
-                                order: _orders[i],
-                                isDark: isDark,
-                                onTap: () => setState(() {
-                                  _selectedOrder = _orders[i];
-                                  _currentSubIndex = 1;
-                                }),
+                      : filteredOrders.isEmpty
+                          ? _EmptyState(
+                              icon: Icons.search_off_rounded,
+                              title: 'No Matching Orders',
+                              subtitle: 'Try a different search or filter',
+                              onAction: () {
+                                _orderSearchCtrl.clear();
+                                setState(() {
+                                  _orderSearchQuery = '';
+                                  _orderStatusFilter = 'All';
+                                });
+                              },
+                              actionLabel: 'Clear Filters',
+                            )
+                          : RefreshIndicator(
+                              color: AppColors.primary,
+                              onRefresh: _fetchOrders,
+                              child: ListView.builder(
+                                padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
+                                physics: const BouncingScrollPhysics(
+                                    parent: AlwaysScrollableScrollPhysics()),
+                                itemCount: filteredOrders.length,
+                                itemBuilder: (_, i) => RepaintBoundary(
+                                  child: _OrderCard(
+                                    order: filteredOrders[i],
+                                    isDark: isDark,
+                                    onTap: () => setState(() {
+                                      _selectedOrder = filteredOrders[i];
+                                      _currentSubIndex = 1;
+                                    }),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
             ),
           ],
         ),
