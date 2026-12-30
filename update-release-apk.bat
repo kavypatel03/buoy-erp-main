@@ -41,7 +41,7 @@ if %errorlevel% neq 0 (
 
 echo.
 echo [5/5] Syncing updated APK & new Version to Git...
-git add pubspec.yaml lib/app/constants/app_constants.dart web/download/buoy-erp.apk
+git add pubspec.yaml lib/app/constants/app_constants.dart backend/config/version.json web/download/buoy-erp.apk
 git commit -m "chore(release): auto-increment app version and update release APK"
 git push origin main
 

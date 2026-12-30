@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../../app/constants/app_colors.dart';
 import '../../app/constants/app_constants.dart';
+import '../config/api_config.dart';
 import '../utils/download_helper.dart';
 
-class DownloadAppDialog extends StatelessWidget {
+class DownloadAppDialog extends StatefulWidget {
   const DownloadAppDialog({super.key});
 
   static void show(BuildContext context) {
@@ -14,11 +17,54 @@ class DownloadAppDialog extends StatelessWidget {
   }
 
   @override
+  State<DownloadAppDialog> createState() => _DownloadAppDialogState();
+}
+
+class _DownloadAppDialogState extends State<DownloadAppDialog> {
+  String _versionLabel = AppConstants.fullVersionString;
+  String _downloadUrl = '/download/buoy-erp.apk';
+  String? _releaseNotes;
+  bool _loadingMeta = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchLiveVersion();
+  }
+
+  Future<void> _fetchLiveVersion() async {
+    try {
+      final res = await http
+          .get(Uri.parse('${ApiConfig.baseUrl}/app/version'))
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200 && mounted) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final v = data['latestVersion']?.toString() ?? AppConstants.appVersion;
+        final b = data['buildNumber'] ?? AppConstants.buildNumber;
+        final url = data['downloadUrl']?.toString();
+        final notes = data['releaseNotes']?.toString();
+        setState(() {
+          _versionLabel = 'v$v (Build $b)';
+          if (url != null && url.startsWith('http')) {
+            _downloadUrl = url;
+          }
+          _releaseNotes = notes;
+          _loadingMeta = false;
+        });
+        return;
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _loadingMeta = false);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = isDark ? AppColors.darkCard : Colors.white;
-    final textPrimary = isDark ? AppColors.darkTextPrimary : const Color(0xFF0F172A);
-    final textSecondary = isDark ? AppColors.darkTextSecondary : const Color(0xFF64748B);
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : const Color(0xFF0F172A);
+    final textSecondary =
+        isDark ? AppColors.darkTextSecondary : const Color(0xFF64748B);
     final border = isDark ? AppColors.darkCardBorder : const Color(0xFFE2E8F0);
 
     return Dialog(
@@ -44,7 +90,6 @@ class DownloadAppDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header with Android Icon and Close Button
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -71,7 +116,8 @@ class DownloadAppDialog extends StatelessWidget {
                   ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded, color: textSecondary, size: 22),
+                    icon: Icon(Icons.close_rounded,
+                        color: textSecondary, size: 22),
                     style: IconButton.styleFrom(
                       backgroundColor: isDark
                           ? Colors.white.withValues(alpha: 0.05)
@@ -81,41 +127,49 @@ class DownloadAppDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 18),
-
-              // Title and Version Badge
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Download Buoy Mobile ERP',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: textPrimary,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ),
-                ],
+              Text(
+                'Download Buoy Mobile ERP',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: textPrimary,
+                  letterSpacing: -0.3,
+                ),
               ),
               const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(
-                  'Android APK • ${AppConstants.fullVersionString} Release',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_loadingMeta) ...[
+                      const SizedBox(
+                        width: 10,
+                        height: 10,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.6,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      'Android APK • $_versionLabel',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
-
               Text(
                 'Install the native Android app on factory floor tablets and mobile devices for best performance:',
                 style: TextStyle(
@@ -124,9 +178,31 @@ class DownloadAppDialog extends StatelessWidget {
                   height: 1.45,
                 ),
               ),
+              if (_releaseNotes != null && _releaseNotes!.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.04)
+                        : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: border),
+                  ),
+                  child: Text(
+                    _releaseNotes!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: textSecondary,
+                      height: 1.4,
+                    ),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
-
-              // Feature Highlights
               _buildFeatureRow(
                 icon: Icons.speed_rounded,
                 text: 'Ultra-smooth 90/120 FPS hardware acceleration',
@@ -140,55 +216,54 @@ class DownloadAppDialog extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               _buildFeatureRow(
-                icon: Icons.camera_alt_rounded,
-                text: 'Direct camera item scanning & image uploads',
+                icon: Icons.auto_awesome_rounded,
+                text: 'Automatic live updates & easy one-tap upgrades',
                 textPrimary: textPrimary,
               ),
               const SizedBox(height: 24),
-
-              // Actions
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        downloadFileFromUrl('/download/buoy-erp.apk', filename: 'buoy-erp.apk');
-                        Navigator.of(context).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: const Row(
-                              children: [
-                                Icon(Icons.download_done_rounded, color: Colors.white, size: 20),
-                                SizedBox(width: 10),
-                                Text('Downloading Buoy ERP APK...'),
-                              ],
-                            ),
-                            behavior: SnackBarBehavior.floating,
-                            backgroundColor: const Color(0xFF10B981),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.file_download_rounded, size: 20, color: Colors.white),
-                      label: const Text(
-                        'Download APK (Direct)',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    downloadFileFromUrl(_downloadUrl,
+                        filename: 'buoy-erp.apk');
+                    Navigator.of(context).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Row(
+                          children: [
+                            const Icon(Icons.download_done_rounded,
+                                color: Colors.white, size: 20),
+                            const SizedBox(width: 10),
+                            Text('Downloading Buoy ERP $_versionLabel...'),
+                          ],
                         ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        elevation: 0,
+                        behavior: SnackBarBehavior.floating,
+                        backgroundColor: const Color(0xFF10B981),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                            borderRadius: BorderRadius.circular(12)),
                       ),
+                    );
+                  },
+                  icon: const Icon(Icons.file_download_rounded,
+                      size: 20, color: Colors.white),
+                  label: const Text(
+                    'Download Latest APK',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
                     ),
                   ),
-                ],
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -203,9 +278,8 @@ class DownloadAppDialog extends StatelessWidget {
     required Color textPrimary,
   }) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Icon(icon, size: 18, color: const Color(0xFF10B981)),
+        Icon(icon, size: 17, color: AppColors.primary),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
@@ -221,4 +295,3 @@ class DownloadAppDialog extends StatelessWidget {
     );
   }
 }
-

@@ -49,9 +49,14 @@ jobs:
       - name: Run Automated Test Suite
         run: flutter test
 
+      - name: Configure Gradle Memory for CI Runner
+        run: |
+          if [ -f android/gradle.properties ]; then
+            sed -i 's/org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m/' android/gradle.properties
+            echo "org.gradle.daemon=false" >> android/gradle.properties
+          fi
+
       - name: Build Release APK
-        env:
-          GRADLE_OPTS: "-Xmx2048m -Dorg.gradle.daemon=false"
         run: flutter build apk --release --no-tree-shake-icons --android-skip-build-dependency-validation
 
       - name: Upload Failure Logs
